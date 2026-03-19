@@ -1,0 +1,1180 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Pixel Survivor: Manga Echoes (Retro Edition)</title>
+    <script src="https://cdn.jsdelivr.net/npm/nipplejs@0.10.1/dist/nipplejs.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script type="module">
+        import { GoogleGenAI } from "https://esm.run/@google/genai";
+
+        // --- AI Asset Generation ---
+        async function generateAsset(prompt, size = "512px") {
+            try {
+                const ai = new GoogleGenAI({ apiKey: "YOUR_API_KEY_WILL_BE_INJECTED_BY_PLATFORM" });
+                const response = await ai.models.generateContent({
+                    model: 'gemini-3.1-flash-image-preview',
+                    contents: { parts: [{ text: prompt }] },
+                    config: {
+                        imageConfig: { aspectRatio: "1:1", imageSize: size }
+                    }
+                });
+                
+                for (const part of response.candidates[0].content.parts) {
+                    if (part.inlineData) {
+                        return `data:image/png;base64,${part.inlineData.data}`;
+                    }
+                }
+            } catch (e) {
+                console.error("AI Asset Gen Error:", e);
+                return null;
+            }
+        }
+        window.generateAsset = generateAsset;
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+
+        :root {
+            --bg: #0c0c0e;
+            --card: #1a1a1e;
+            --primary: #10b981;
+            --accent: #f59e0b;
+            --text: #e4e4e7;
+            --pixel-font: 'Press Start 2P', cursive;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none; /* 禁止 iOS 選取文字 */
+            -webkit-touch-callout: none; /* 禁止長按彈出選單 */
+            touch-action: none; /* 關鍵：禁止瀏覽器預設觸控行為 */
+            image-rendering: pixelated;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: var(--pixel-font);
+            font-size: 12px;
+            overflow: hidden;
+            width: 100vw;
+            height: 100vh;
+            position: fixed; /* 防止橡皮筋回彈效果 */
+        }
+
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            background: #121214;
+        }
+
+        .overlay {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0, 0, 0, 0.9);
+            z-index: 100;
+            padding: 20px;
+            text-align: center;
+        }
+
+        .hidden { display: none !important; }
+
+        h1 {
+            font-size: 32px;
+            color: var(--primary);
+            margin-bottom: 30px;
+            text-shadow: 4px 4px #064e3b;
+            line-height: 1.5;
+        }
+
+        .btn {
+            background: var(--primary);
+            color: white;
+            border: 4px solid #064e3b;
+            padding: 16px 32px;
+            font-family: var(--pixel-font);
+            font-size: 14px;
+            cursor: pointer;
+            transition: transform 0.1s;
+            margin: 10px;
+        }
+
+        .btn:active { transform: translateY(4px); }
+
+        .character-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            gap: 15px;
+            width: 100%;
+            max-width: 600px;
+        }
+
+        .char-card {
+            background: var(--card);
+            border: 4px solid #27272a;
+            padding: 10px;
+            cursor: pointer;
+        }
+
+        .char-card.selected { border-color: var(--primary); }
+
+        .char-portrait {
+            width: 100%;
+            aspect-ratio: 1/1;
+            background: #27272a;
+            margin-bottom: 10px;
+            object-fit: contain;
+        }
+
+        #joystick-zone {
+            position: absolute;
+            bottom: 100px; /* 修正：位置上移 */
+            left: 50px;
+            width: 120px;
+            height: 120px;
+            z-index: 50;
+        }
+
+        .hud {
+            position: absolute;
+            top: 15px;
+            left: 0;
+            width: 100%;
+            padding: 0 20px;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .hud-buttons {
+            position: absolute;
+            top: 40px;
+            right: 20px;
+            pointer-events: auto;
+        }
+
+        .pause-btn {
+            background: rgba(0,0,0,0.5);
+            border: 2px solid var(--text);
+            color: var(--text);
+            padding: 8px;
+            cursor: pointer;
+            font-family: var(--pixel-font);
+            font-size: 8px;
+        }
+
+        #xp-bar-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 12px;
+            background: #18181b;
+            border-bottom: 2px solid #27272a;
+        }
+
+        #xp-bar {
+            height: 100%;
+            background: #3b82f6;
+            width: 0%;
+        }
+
+        .stats-top {
+            display: flex;
+            justify-content: space-between;
+            font-size: 14px;
+            color: #a1a1aa;
+            margin-bottom: 10px;
+        }
+
+        .hud-bottom {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            font-size: 16px;
+        }
+
+        .skill-card {
+            background: var(--card);
+            border: 4px solid #27272a;
+            padding: 20px;
+            margin: 10px;
+            text-align: left;
+            cursor: pointer;
+            width: 100%;
+            max-width: 400px;
+        }
+
+        .skill-card:hover { border-color: var(--primary); }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+    
+    <div id="xp-bar-container">
+        <div id="xp-bar"></div>
+    </div>
+
+    <div class="hud">
+        <div class="stats-top">
+            <div id="lvl-text">等級 1</div>
+            <div id="timer-text">0:00</div>
+            <div id="kills-text">0 擊殺</div>
+        </div>
+        <div class="hud-bottom">
+            <div id="hp-text" style="color: #ef4444;">HP: 100 / 100</div>
+            <div id="coin-text" style="color: var(--accent);">金幣: 0</div>
+        </div>
+        <div class="hud-buttons">
+            <button class="pause-btn" onclick="engine.togglePause()">暫停</button>
+        </div>
+    </div>
+
+    <!-- Main Menu -->
+    <div id="menu-view" class="overlay">
+        <h1>像素<br>倖存者</h1>
+        <button class="btn" onclick="showSelect()">開始遊戲</button>
+        <div style="color: var(--accent); margin-top: 20px;">金幣: <span id="menu-coins">0</span></div>
+    </div>
+
+    <!-- Pause Menu -->
+    <div id="pause-view" class="overlay hidden">
+        <h2 style="color: var(--primary); margin-bottom: 20px;">遊戲暫停</h2>
+        <button class="btn" onclick="engine.togglePause()">繼續遊戲</button>
+        <button class="btn" style="background: #ef4444; border-color: #991b1b;" onclick="location.reload()">退出遊戲</button>
+    </div>
+
+    <!-- Character Select -->
+    <div id="select-view" class="overlay hidden">
+        <h2 style="margin-bottom: 20px; font-size: 20px;">選擇英雄</h2>
+        <div class="character-grid" id="char-list"></div>
+        <button class="btn" style="background: #3f3f46; border-color: #18181b;" onclick="showMenu()">返回</button>
+    </div>
+
+    <!-- Level Up -->
+    <div id="levelup-view" class="overlay hidden">
+        <h2 style="color: var(--primary); margin-bottom: 20px; font-size: 24px;">等級提升！</h2>
+        <p style="margin-bottom: 20px; font-size: 14px;">生命值已回滿</p>
+        <div id="skill-options" style="display: flex; flex-direction: column; align-items: center; width: 100%;"></div>
+    </div>
+
+    <!-- Game Over -->
+    <div id="gameover-view" class="overlay hidden">
+        <h2 style="color: #ef4444; margin-bottom: 20px;">遊戲結束</h2>
+        <p id="final-stats" style="margin-bottom: 30px; line-height: 2;"></p>
+        <button class="btn" onclick="showMenu()">重新開始</button>
+    </div>
+
+    <div id="joystick-zone"></div>
+</div>
+
+<script>
+    // --- Configuration ---
+    const CHARACTERS = [
+        { id: 'swordsman', name: '劍士', title: '近戰推土機', hp: 160, speed: 2.6, cost: 0, uniqueSkill: 'resonance' },
+        { id: 'archer', name: '弓箭手', title: '遠程狙擊手', hp: 100, speed: 3.4, cost: 500, uniqueSkill: 'focus' },
+        { id: 'assassin', name: '忍者', title: '戰場幽靈', hp: 120, speed: 3.2, cost: 1200, uniqueSkill: 'execution' }
+    ];
+
+    const SKILL_DEFS = {
+        dmg: { 
+            name: '力量', 
+            maxLevel: 8, 
+            type: 'passive',
+            getDesc: (lvl) => `攻擊力 +${(lvl + 1) * 20}%`,
+            apply: (player) => { player.damageMult += 0.2; }
+        },
+        spd: { 
+            name: '急速', 
+            maxLevel: 8, 
+            type: 'passive',
+            getDesc: (lvl) => `移動速度 +${(lvl + 1) * 15}%`,
+            apply: (player) => { player.speed += 0.4; }
+        },
+        hp: { 
+            name: '生命', 
+            maxLevel: 8, 
+            type: 'passive',
+            getDesc: (lvl) => `最大生命值 +${(lvl + 1) * 30}`,
+            apply: (player) => { 
+                player.maxHp += 30; 
+                player.hp = player.maxHp; 
+            }
+        },
+        fire: { 
+            name: '火球術', 
+            maxLevel: 8, 
+            type: 'active',
+            getDesc: (lvl) => lvl === 0 ? '自動火球' : `冷卻時間 -${lvl * 0.15}秒 & 傷害提升`,
+            apply: (player, lvl) => {
+                if (lvl === 0) {
+                    player.weapons.push({ id: 'fire', cooldown: 1.5, timer: 0, dmg: 50 });
+                } else {
+                    const w = player.weapons.find(w => w.id === 'fire');
+                    if (w) {
+                        w.cooldown = Math.max(0.4, 1.5 - (lvl * 0.15));
+                        w.dmg += 25;
+                    }
+                }
+            }
+        },
+        ice: { 
+            name: '寒冰術', 
+            maxLevel: 8, 
+            type: 'active',
+            getDesc: (lvl) => lvl === 0 ? '發射寒冰箭使敵人減速' : `減速效果提升 & 傷害提升`,
+            apply: (player, lvl) => {
+                if (lvl === 0) {
+                    player.weapons.push({ id: 'ice', cooldown: 1.8, timer: 0, dmg: 30, isIce: true });
+                } else {
+                    const w = player.weapons.find(w => w.id === 'ice');
+                    if (w) {
+                        w.cooldown = Math.max(0.5, 1.8 - (lvl * 0.15));
+                        w.dmg += 20;
+                        w.slowPower = (w.slowPower || 0.3) + 0.05;
+                    }
+                }
+            }
+        },
+        spread: {
+            name: '多重射擊',
+            maxLevel: 8,
+            type: 'passive',
+            getDesc: (lvl) => `扇形投射物 +${lvl + 1}`,
+            apply: (player) => { player.projectilesCount += 1; }
+        },
+        multi: {
+            name: '多向射擊',
+            maxLevel: 8,
+            type: 'passive',
+            getDesc: (lvl) => `額外方向射擊 +${lvl + 1}`,
+            apply: (player) => { player.multiDirectionCount = (player.multiDirectionCount || 0) + 1; }
+        },
+        pierce: {
+            name: '穿透子彈',
+            maxLevel: 8,
+            type: 'passive',
+            getDesc: (lvl) => `子彈穿透次數 +${lvl + 1}`,
+            apply: (player) => { player.pierceCount = (player.pierceCount || 0) + 1; }
+        },
+        bounce: {
+            name: '彈射子彈',
+            maxLevel: 8,
+            type: 'passive',
+            getDesc: (lvl) => `子彈彈射次數 +${lvl + 1}`,
+            apply: (player) => { player.bounceCount = (player.bounceCount || 0) + 1; }
+        },
+        blade: {
+            name: '飛刃環繞',
+            maxLevel: 8,
+            type: 'active',
+            getDesc: (lvl) => lvl === 0 ? '旋轉飛刃' : `飛刃數量 +1 & 傷害提升`,
+            apply: (player, lvl) => {
+                if (lvl === 0) {
+                    player.orbitals.push({ id: 'blade', count: 1, dmg: 25, radius: 60 });
+                } else {
+                    const o = player.orbitals.find(o => o.id === 'blade');
+                    if (o) { o.count += 1; o.dmg += 15; o.radius += 5; }
+                }
+            }
+        },
+        magnet: {
+            name: '磁力強化',
+            maxLevel: 8,
+            type: 'passive',
+            getDesc: (lvl) => `拾取範圍 +${(lvl + 1) * 50}%`,
+            apply: (player) => { player.pickupRange += 60; }
+        },
+        vampire: {
+            name: '吸血鬼體質',
+            maxLevel: 8,
+            type: 'passive',
+            getDesc: (lvl) => `擊殺時 ${(lvl + 1) * 5}% 機率回血`,
+            apply: (player) => { player.lifesteal += 0.05; }
+        },
+        shield: {
+            name: '力場護盾',
+            maxLevel: 8,
+            type: 'active',
+            getDesc: (lvl) => lvl === 0 ? `抵擋 1 次傷害 (30秒冷卻)` : `護盾維持時間增加`,
+            apply: (player, lvl) => { 
+                if (lvl === 0) {
+                    player.hasShield = true; 
+                    player.shieldTimer = 0; 
+                    player.shieldDuration = 5; // Initial duration if needed, though current logic is 1-hit
+                } else {
+                    // If we want it to last for a duration instead of 1 hit, we'd need to change the logic.
+                    // User said "升級增加護盾維持時間", implying it might be duration based now.
+                    player.shieldMaxDuration = (player.shieldMaxDuration || 5) + 2;
+                }
+            }
+        },
+        // 固有技能
+        resonance: {
+            name: '劍氣共鳴',
+            maxLevel: 8,
+            type: 'unique',
+            getDesc: (lvl) => `第 4 次攻擊發射穿透劍氣 (LV.${lvl+1})`,
+            apply: (player) => { player.hasResonance = true; }
+        },
+        focus: {
+            name: '狙擊姿態',
+            maxLevel: 8,
+            type: 'unique',
+            getDesc: (lvl) => `距離越遠傷害越高，站立 1.5s 必定暴擊 (LV.${lvl+1})`,
+            apply: (player) => { player.hasFocus = true; }
+        },
+        execution: {
+            name: '暗影連殺',
+            maxLevel: 8,
+            type: 'unique',
+            getDesc: (lvl) => `擊殺後隱身 1s 並獲得加速 (LV.${lvl+1})`,
+            apply: (player) => { player.hasExecution = true; }
+        }
+    };
+
+    // --- Global State ---
+    let coins = 0; // Start with 0 as requested
+    localStorage.setItem('pixel_survivor_coins', 0);
+    let unlockedIds = JSON.parse(localStorage.getItem('pixel_survivor_unlocked')) || ['swordsman'];
+    let gameActive = false;
+    let engine = null;
+
+    // --- UI Logic ---
+    function showMenu() {
+        document.querySelectorAll('.overlay').forEach(el => el.classList.add('hidden'));
+        document.getElementById('menu-view').classList.remove('hidden');
+        document.getElementById('menu-coins').innerText = coins;
+    }
+
+    async function showSelect() {
+        document.querySelectorAll('.overlay').forEach(el => el.classList.add('hidden'));
+        const selectView = document.getElementById('select-view');
+        selectView.classList.remove('hidden');
+        
+        const list = document.getElementById('char-list');
+        list.innerHTML = '';
+        
+        for (const char of CHARACTERS) {
+            const isUnlocked = unlockedIds.includes(char.id);
+            const card = document.createElement('div');
+            card.className = `char-card`;
+            
+            card.innerHTML = `
+                <div style="font-size: 10px; margin-bottom: 5px; color: var(--primary);">${char.name}</div>
+                <div style="font-size: 6px; color: #a1a1aa; margin-bottom: 15px;">${char.title}</div>
+                ${isUnlocked ? 
+                    `<button class="btn" style="width: 100%; font-size: 6px; padding: 8px;" onclick="startGame('${char.id}')">選擇</button>` : 
+                    `<button class="btn" style="width: 100%; font-size: 6px; padding: 8px; background: #3f3f46;" onclick="unlockChar('${char.id}', ${char.cost})">購買 ${char.cost}</button>`
+                }
+            `;
+            list.appendChild(card);
+        }
+    }
+
+    function unlockChar(id, cost) {
+        if (coins >= cost) {
+            coins -= cost;
+            unlockedIds.push(id);
+            localStorage.setItem('pixel_survivor_coins', coins);
+            localStorage.setItem('pixel_survivor_unlocked', JSON.stringify(unlockedIds));
+            showSelect();
+        }
+    }
+
+    function startGame(charId) {
+        const char = CHARACTERS.find(c => c.id === charId);
+        document.querySelectorAll('.overlay').forEach(el => el.classList.add('hidden'));
+        gameActive = true;
+        engine = new GameEngine(char);
+        engine.start();
+    }
+
+    // --- Game Engine (Stage 1 & 2) ---
+    class GameEngine {
+        constructor(character) {
+            this.canvas = document.getElementById('gameCanvas');
+            this.ctx = this.canvas.getContext('2d');
+            this.character = character;
+            this.resize();
+            
+            this.player = {
+                x: this.canvas.width / 2,
+                y: this.canvas.height / 2,
+                radius: 12,
+                hp: character.hp,
+                maxHp: character.hp,
+                speed: character.speed,
+                damageMult: 1.0,
+                pickupRange: 80,
+                projectilesCount: 1,
+                multiDirectionCount: 0,
+                pierceCount: 0,
+                lifesteal: 0,
+                hasShield: false,
+                shieldTimer: 0,
+                shieldActive: false,
+                shieldMaxDuration: 0,
+                shieldCurrentDuration: 0,
+                bounceCount: 0,
+                orbitals: [],
+                weapons: [{ id: 'sword', cooldown: 0.6, timer: 0, dmg: 35 }],
+                skills: {},
+                sprite: character.sprite,
+                // 固有技能狀態
+                charId: character.id,
+                attackCount: 0, // 劍士計數
+                stillTimer: 0, // 弓箭手計數
+                isStealth: false, // 刺客隱身
+                stealthTimer: 0,
+                coinsCollected: 0
+            };
+
+            this.enemies = [];
+            this.projectiles = [];
+            this.gems = [];
+            this.items = []; // New: Health packs, coins on ground
+            this.particles = [];
+            this.state = { score: 0, kills: 0, level: 1, xp: 0, nextLevelXp: 100, time: 0 };
+            this.shake = 0;
+            this.keys = new Set();
+            this.joystickVector = { x: 0, y: 0 };
+            this.isPaused = false;
+            this.lastTime = 0;
+
+            this.initInput();
+            this.enemySprite = null;
+            this.loadEnemySprite();
+        }
+
+        async loadEnemySprite() {
+            if (window.generateAsset) {
+                this.enemySprite = await window.generateAsset("Retro 16-bit pixel art sprite, small slime monster, purple color, solid white background, game asset.", "512px");
+            }
+        }
+
+        resize() {
+            this.canvas.width = window.innerWidth;
+            this.canvas.height = window.innerHeight;
+            this.ctx.imageSmoothingEnabled = false; // 關鍵：關閉平滑，保持像素感
+        }
+
+        initInput() {
+            window.onkeydown = (e) => this.keys.add(e.code);
+            window.onkeyup = (e) => this.keys.delete(e.code);
+            window.onresize = () => this.resize();
+
+            if (window.nippleManager) window.nippleManager.destroy();
+            window.nippleManager = nipplejs.create({
+                zone: document.getElementById('joystick-zone'),
+                mode: 'static',
+                position: { left: '75px', bottom: '135px' }, // 搖桿位置上移
+                color: '#10b981',
+                size: 100
+            });
+
+            window.nippleManager.on('move', (evt, data) => {
+                if (data.vector) this.joystickVector = { x: data.vector.x, y: -data.vector.y };
+            });
+            window.nippleManager.on('end', () => {
+                this.joystickVector = { x: 0, y: 0 };
+            });
+        }
+
+        start() {
+            this.lastTime = performance.now();
+            requestAnimationFrame(this.loop.bind(this));
+        }
+
+        loop(timestamp) {
+            if (!gameActive) return;
+            const dt = Math.min((timestamp - this.lastTime) / 1000, 0.1);
+            this.lastTime = timestamp;
+
+            if (!this.isPaused) {
+                this.update(dt);
+                this.draw();
+            }
+            requestAnimationFrame(this.loop.bind(this));
+        }
+
+        togglePause() {
+            this.isPaused = !this.isPaused;
+            const pauseView = document.getElementById('pause-view');
+            if (this.isPaused) {
+                pauseView.classList.remove('hidden');
+            } else {
+                pauseView.classList.add('hidden');
+            }
+        }
+
+        update(dt) {
+            if (this.isPaused) return;
+            this.state.time += dt;
+            if (this.shake > 0) this.shake -= dt * 10;
+
+            // 固有技能邏輯
+            if (this.player.charId === 'archer') {
+                if (this.joystickVector.x === 0 && this.joystickVector.y === 0) {
+                    this.player.stillTimer += dt;
+                } else {
+                    this.player.stillTimer = 0;
+                }
+            }
+            if (this.player.isStealth) {
+                this.player.stealthTimer -= dt;
+                if (this.player.stealthTimer <= 0) this.player.isStealth = false;
+            }
+
+            // Shield logic
+            if (this.player.hasShield) {
+                if (!this.player.shieldActive) {
+                    this.player.shieldTimer += dt;
+                    if (this.player.shieldTimer >= 30) {
+                        this.player.shieldActive = true;
+                        this.player.shieldCurrentDuration = this.player.shieldMaxDuration || 0;
+                    }
+                } else if (this.player.shieldMaxDuration > 0) {
+                    this.player.shieldCurrentDuration -= dt;
+                    if (this.player.shieldCurrentDuration <= 0) {
+                        this.player.shieldActive = false;
+                        this.player.shieldTimer = 0;
+                    }
+                }
+            }
+
+            // Orbitals logic
+            this.player.orbitals.forEach(o => {
+                o.angle = (o.angle || 0) + dt * 3;
+                for (let i = 0; i < o.count; i++) {
+                    const angle = o.angle + (i * Math.PI * 2 / o.count);
+                    const ox = this.player.x + Math.cos(angle) * o.radius;
+                    const oy = this.player.y + Math.sin(angle) * o.radius;
+                    
+                    this.enemies.forEach(e => {
+                        const d = Math.hypot(ox - e.x, oy - e.y);
+                        if (d < 15 + e.radius) {
+                            e.hp -= o.dmg * this.player.damageMult * dt; // Continuous damage
+                            e.flash = 0.1;
+                        }
+                    });
+                }
+            });
+
+            // 1. Movement (8-way)
+            let dx = this.joystickVector.x;
+            let dy = this.joystickVector.y;
+            if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) dy -= 1;
+            if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) dy += 1;
+            if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) dx -= 1;
+            if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) dx += 1;
+
+            if (dx !== 0 || dy !== 0) {
+                const len = Math.sqrt(dx*dx + dy*dy);
+                this.player.x += (dx/len) * this.player.speed * 60 * dt;
+                this.player.y += (dy/len) * this.player.speed * 60 * dt;
+            }
+
+            this.player.x = Math.max(10, Math.min(this.canvas.width - 10, this.player.x));
+            this.player.y = Math.max(10, Math.min(this.canvas.height - 10, this.player.y));
+
+            // 2. Weapons (Auto-attack)
+            this.player.weapons.forEach(w => {
+                w.timer -= dt;
+                if (w.timer <= 0) {
+                    this.fireWeapon(w);
+                    w.timer = w.cooldown;
+                }
+            });
+
+            // 3. Projectiles & Juice
+            for (let i = this.projectiles.length - 1; i >= 0; i--) {
+                const p = this.projectiles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= dt;
+                if (p.life <= 0) {
+                    this.projectiles.splice(i, 1);
+                    continue;
+                }
+                
+                let hit = false;
+                this.enemies.forEach((e) => {
+                    if (hit) return;
+                    const dist = Math.hypot(p.x - e.x, p.y - e.y);
+                    if (dist < p.radius + e.radius) {
+                        if (p.hitEnemies && p.hitEnemies.has(e)) return; // Already hit this one
+
+                        e.hp -= p.dmg * this.player.damageMult;
+                        e.flash = 0.1; // 擊中閃白
+                        
+                        // 擊退效果 (Knockback)
+                        const angle = Math.atan2(e.y - p.y, e.x - p.x);
+                        e.x += Math.cos(angle) * 15;
+                        e.y += Math.sin(angle) * 15;
+                        
+                        // Pierce logic
+                        if (!p.hitEnemies) p.hitEnemies = new Set();
+                        p.hitEnemies.add(e);
+                        p.currentPierce = (p.currentPierce || 0) + 1;
+                        
+                        // Ice effect
+                        if (p.isIce) {
+                            e.speedMult = Math.max(0.3, (e.speedMult || 1.0) - (p.slowPower || 0.3));
+                            setTimeout(() => e.speedMult = 1.0, 2000);
+                        }
+
+                        // Bounce logic
+                        const maxBounce = this.player.bounceCount || 0;
+                        if (p.currentBounce < maxBounce) {
+                            p.currentBounce = (p.currentBounce || 0) + 1;
+                            // Find next target
+                            let nextTarget = null;
+                            let nextMinDist = 200;
+                            this.enemies.forEach(ne => {
+                                if (ne === e || ne.dead) return;
+                                const d = Math.hypot(p.x - ne.x, p.y - ne.y);
+                                if (d < nextMinDist) { nextMinDist = d; nextTarget = ne; }
+                            });
+                            if (nextTarget) {
+                                const angle = Math.atan2(nextTarget.y - p.y, nextTarget.x - p.x);
+                                p.vx = Math.cos(angle) * 8;
+                                p.vy = Math.sin(angle) * 8;
+                            } else {
+                                hit = true;
+                            }
+                        } else {
+                            const maxPierce = (this.player.pierceCount || 0) + (p.isPiercing ? 100 : 0);
+                            if (p.currentPierce > maxPierce) {
+                                hit = true;
+                            }
+                        }
+
+                        if (e.hp <= 0) {
+                            this.spawnGem(e.x, e.y, e.isElite);
+                            e.dead = true;
+                            this.state.kills++;
+                            this.shake = 0.2; // 螢幕震動
+                            
+                            // 刺客固有：暗影連殺
+                            if (this.player.charId === 'assassin' && this.player.hasExecution) {
+                                this.player.isStealth = true;
+                                this.player.stealthTimer = 1.0;
+                                this.player.speedBoost = 1.5; // 暫時加速
+                                setTimeout(() => this.player.speedBoost = 1.0, 1000);
+                            }
+
+                            // Lifesteal
+                            if (Math.random() < this.player.lifesteal) {
+                                this.player.hp = Math.min(this.player.maxHp, this.player.hp + (this.player.maxHp * 0.05)); // 5% heal
+                            }
+                        }
+                    }
+                });
+                if (hit) this.projectiles.splice(i, 1);
+            }
+            this.enemies = this.enemies.filter(e => !e.dead);
+
+            // 4. Enemy AI
+            if (Math.random() < 0.02 + (this.state.time / 2000)) this.spawnEnemy();
+            this.enemies.forEach((e) => {
+                const dx = this.player.x - e.x;
+                const dy = this.player.y - e.y;
+                const dist = Math.hypot(dx, dy);
+                const speed = e.speed * (e.speedMult || 1.0);
+                e.x += (dx/dist) * speed * 60 * dt;
+                e.y += (dy/dist) * speed * 60 * dt;
+                if (e.flash > 0) e.flash -= dt;
+
+                if (dist < this.player.radius + e.radius) {
+                    if (this.player.shieldActive) {
+                        if (this.player.shieldMaxDuration === 0) { // 1-hit shield
+                            this.player.shieldActive = false;
+                            this.player.shieldTimer = 0;
+                        }
+                        e.dead = true; // Kill the enemy that hit the shield
+                    } else {
+                        this.player.hp -= e.dmg * dt;
+                        if (this.player.hp <= 0) this.gameOver();
+                    }
+                }
+            });
+
+            // 5. Gems & Items & XP
+            this.gems.forEach((g, i) => {
+                const dx = this.player.x - g.x;
+                const dy = this.player.y - g.y;
+                const dist = Math.hypot(dx, dy);
+                if (dist < this.player.pickupRange) {
+                    g.x += (dx/dist) * 8;
+                    g.y += (dy/dist) * 8;
+                }
+                if (dist < this.player.radius + g.radius) {
+                    this.state.xp += g.val;
+                    this.gems.splice(i, 1);
+                    if (this.state.xp >= this.state.nextLevelXp) this.levelUp();
+                }
+            });
+
+            this.items.forEach((item, i) => {
+                const dx = this.player.x - item.x;
+                const dy = this.player.y - item.y;
+                const dist = Math.hypot(dx, dy);
+                if (dist < this.player.pickupRange) {
+                    item.x += (dx/dist) * 8;
+                    item.y += (dy/dist) * 8;
+                }
+                if (dist < this.player.radius + item.radius) {
+                    if (item.type === 'coin') {
+                        this.player.coinsCollected += item.val;
+                    } else if (item.type === 'health') {
+                        this.player.hp = Math.min(this.player.maxHp, this.player.hp + item.val);
+                    }
+                    this.items.splice(i, 1);
+                }
+            });
+
+            this.updateHUD();
+        }
+
+        fireWeapon(w) {
+            let target = null;
+            let minDist = 300;
+            this.enemies.forEach(e => {
+                const d = Math.hypot(this.player.x - e.x, this.player.y - e.y);
+                if (d < minDist) { minDist = d; target = e; }
+            });
+
+            if (target) {
+                const baseAngle = Math.atan2(target.y - this.player.y, target.x - this.player.x);
+                const count = this.player.projectilesCount;
+                const spread = 0.2; 
+
+                // 劍士固有：劍氣共鳴
+                if (this.player.charId === 'swordsman' && this.player.hasResonance) {
+                    this.player.attackCount++;
+                    if (this.player.attackCount >= 4) {
+                        this.player.attackCount = 0;
+                        // 發射半月劍氣
+                        this.projectiles.push({
+                            x: this.player.x, y: this.player.y,
+                            vx: Math.cos(baseAngle) * 12, vy: Math.sin(baseAngle) * 12,
+                            radius: 20, dmg: (w.dmg || 35) * 2, life: 2.0, color: '#60a5fa',
+                            isPiercing: true, isCrescent: true
+                        });
+                        return;
+                    }
+                }
+
+                // 弓箭手固有：狙擊姿態
+                let dmgMult = 1.0;
+                if (this.player.charId === 'archer' && this.player.hasFocus) {
+                    const dist = Math.hypot(target.x - this.player.x, target.y - this.player.y);
+                    dmgMult = Math.min(1.5, 1.0 + (dist / 400));
+                    if (this.player.stillTimer >= 1.5) {
+                        dmgMult *= 2.0; // 暴擊
+                        this.player.stillTimer = 0;
+                        this.shake = 0.3;
+                    }
+                }
+
+                // 刺客固有：破隱一擊
+                if (this.player.isStealth) {
+                    dmgMult *= 2.0;
+                    this.player.isStealth = false;
+                    // 瞬移到目標身後
+                    this.player.x = target.x - Math.cos(baseAngle) * 30;
+                    this.player.y = target.y - Math.sin(baseAngle) * 30;
+                }
+
+                // Fire in multiple directions if skill active
+                const directions = 1 + (this.player.multiDirectionCount || 0);
+                for (let d = 0; d < directions; d++) {
+                    const dirAngle = baseAngle + (d * Math.PI * 2 / directions);
+                    for (let i = 0; i < count; i++) {
+                        const angle = dirAngle + (i - (count - 1) / 2) * spread;
+                        this.projectiles.push({
+                            x: this.player.x, y: this.player.y,
+                            vx: Math.cos(angle) * 8, vy: Math.sin(angle) * 8,
+                            radius: 4, dmg: (w.dmg || 35) * dmgMult, life: 1.5, 
+                            color: w.id === 'fire' ? '#f97316' : (w.id === 'ice' ? '#60a5fa' : '#fff'),
+                            isIce: w.isIce, slowPower: w.slowPower || 0.3
+                        });
+                    }
+                }
+            }
+        }
+
+        spawnEnemy() {
+            const side = Math.floor(Math.random() * 4);
+            let x, y;
+            if (side === 0) { x = Math.random() * this.canvas.width; y = -30; }
+            else if (side === 1) { x = this.canvas.width + 30; y = Math.random() * this.canvas.height; }
+            else if (side === 2) { x = Math.random() * this.canvas.width; y = this.canvas.height + 30; }
+            else { x = -30; y = Math.random() * this.canvas.height; }
+
+            const isElite = Math.random() < 0.05 + (this.state.time / 10000);
+            this.enemies.push({
+                x, y, 
+                radius: isElite ? 20 : 10, 
+                hp: (25 + (this.state.level * 8)) * (isElite ? 5 : 1),
+                speed: (1.0 + (this.state.level * 0.04)) * (isElite ? 0.7 : 1), 
+                dmg: isElite ? 30 : 12, 
+                flash: 0, 
+                dead: false,
+                isElite,
+                color: isElite ? '#ef4444' : '#a855f7'
+            });
+        }
+
+        spawnGem(x, y, isElite = false) {
+            const gemCount = isElite ? 5 : 1;
+            for(let i=0; i<gemCount; i++) {
+                this.gems.push({ 
+                    x: x + (Math.random()-0.5)*20, 
+                    y: y + (Math.random()-0.5)*20, 
+                    radius: 3, val: 34, color: '#3b82f6' 
+                });
+            }
+            
+            // Randomly spawn coin or health
+            const rand = Math.random();
+            const coinProb = isElite ? 1.0 : 0.15;
+            const healthProb = isElite ? 0.5 : 0.05;
+
+            if (rand < coinProb) { 
+                this.items.push({ x, y, radius: 6, type: 'coin', val: isElite ? 25 : 5, color: '#facc15' });
+            }
+            if (Math.random() < healthProb) {
+                this.items.push({ x: x + 10, y: y + 10, radius: 8, type: 'health', val: 20, color: '#ef4444' });
+            }
+        }
+
+        levelUp() {
+            this.isPaused = true;
+            this.state.level++;
+            this.state.xp = 0;
+            this.state.nextLevelXp = Math.floor(this.state.nextLevelXp * 1.25);
+            
+            // 升級回滿血
+            this.player.hp = this.player.maxHp;
+
+            // 挑選可升級的技能
+            const availableSkills = Object.keys(SKILL_DEFS).filter(id => {
+                const def = SKILL_DEFS[id];
+                const currentLvl = this.player.skills[id] || 0;
+                
+                // 固有技能檢查
+                if (def.type === 'unique') {
+                    return this.character.uniqueSkill === id && currentLvl < def.maxLevel;
+                }
+                
+                return currentLvl < def.maxLevel;
+            });
+
+            const options = availableSkills.sort(() => Math.random() - 0.5).slice(0, 3);
+            const view = document.getElementById('levelup-view');
+            const grid = document.getElementById('skill-options');
+            grid.innerHTML = '';
+            
+            options.forEach(id => {
+                const def = SKILL_DEFS[id];
+                const currentLvl = this.player.skills[id] || 0;
+                const card = document.createElement('div');
+                card.className = 'skill-card';
+                card.innerHTML = `
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                        <span style="font-size:14px;">${def.name}</span>
+                        <span style="font-size:10px; color:var(--primary);">LV.${currentLvl} -> ${currentLvl + 1}</span>
+                    </div>
+                    <div style="font-size:12px; color:#71717a; line-height:1.4;">${def.getDesc(currentLvl)}</div>
+                `;
+                card.onclick = () => {
+                    this.applySkill(id);
+                    view.classList.add('hidden');
+                    this.isPaused = false;
+                };
+                grid.appendChild(card);
+            });
+            view.classList.remove('hidden');
+        }
+
+        applySkill(id) {
+            const def = SKILL_DEFS[id];
+            const currentLvl = this.player.skills[id] || 0;
+            def.apply(this.player, currentLvl);
+            this.player.skills[id] = currentLvl + 1;
+        }
+
+        updateHUD() {
+            document.getElementById('xp-bar').style.width = `${(this.state.xp / this.state.nextLevelXp) * 100}%`;
+            document.getElementById('lvl-text').innerText = `等級 ${this.state.level}`;
+            document.getElementById('kills-text').innerText = `${this.state.kills} 擊殺`;
+            document.getElementById('hp-text').innerText = `HP: ${Math.ceil(this.player.hp)} / ${this.player.maxHp}`;
+            document.getElementById('coin-text').innerText = `金幣: ${this.player.coinsCollected}`;
+            const min = Math.floor(this.state.time / 60);
+            const sec = Math.floor(this.state.time % 60);
+            document.getElementById('timer-text').innerText = `${min}:${sec.toString().padStart(2, '0')}`;
+        }
+
+        draw() {
+            this.ctx.save();
+            if (this.shake > 0) {
+                this.ctx.translate(Math.random() * 5 * this.shake, Math.random() * 5 * this.shake);
+            }
+
+            this.ctx.fillStyle = '#0c0c0e';
+            this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+
+            // 背景網格 (像素感)
+            this.ctx.strokeStyle = '#1a1a1e';
+            this.ctx.lineWidth = 2;
+            for(let x=0; x<this.canvas.width; x+=40) {
+                this.ctx.beginPath(); this.ctx.moveTo(x,0); this.ctx.lineTo(x,this.canvas.height); this.ctx.stroke();
+            }
+            for(let y=0; y<this.canvas.height; y+=40) {
+                this.ctx.beginPath(); this.ctx.moveTo(0,y); this.ctx.lineTo(this.canvas.width,y); this.ctx.stroke();
+            }
+
+            // 寶石 (像素方塊)
+            this.gems.forEach(g => {
+                this.ctx.fillStyle = g.color;
+                this.ctx.fillRect(g.x-3, g.y-3, 6, 6);
+            });
+
+            // 物品 (金幣與補血)
+            this.items.forEach(item => {
+                this.ctx.fillStyle = item.color;
+                if (item.type === 'coin') {
+                    this.ctx.beginPath();
+                    this.ctx.arc(item.x, item.y, item.radius, 0, Math.PI * 2);
+                    this.ctx.fill();
+                    this.ctx.fillStyle = '#b45309';
+                    this.ctx.fillRect(item.x-1, item.y-3, 2, 6);
+                } else if (item.type === 'health') {
+                    this.ctx.fillRect(item.x - 6, item.y - 2, 12, 4);
+                    this.ctx.fillRect(item.x - 2, item.y - 6, 4, 12);
+                }
+            });
+
+            // 投射物
+            this.projectiles.forEach(p => {
+                this.ctx.fillStyle = p.color;
+                this.ctx.fillRect(p.x-3, p.y-3, 6, 6);
+            });
+
+            // 敵人 (像素渲染)
+            this.enemies.forEach(e => {
+                if (e.flash > 0) {
+                    this.ctx.fillStyle = '#fff'; // 擊中閃白
+                } else {
+                    this.ctx.fillStyle = e.color || '#a855f7';
+                }
+                
+                if (this.enemySprite && !e.isElite) {
+                    const img = new Image(); img.src = this.enemySprite;
+                    this.ctx.drawImage(img, e.x-15, e.y-15, 30, 30);
+                } else {
+                    const size = e.radius * 2;
+                    this.ctx.fillRect(e.x - e.radius, e.y - e.radius, size, size);
+                    if (e.isElite) {
+                        this.ctx.strokeStyle = '#fff';
+                        this.ctx.lineWidth = 2;
+                        this.ctx.strokeRect(e.x - e.radius, e.y - e.radius, size, size);
+                    }
+                }
+            });
+
+            // 玩家 (像素渲染)
+            if (this.player.sprite) {
+                const img = new Image(); img.src = this.player.sprite;
+                this.ctx.drawImage(img, this.player.x-20, this.player.y-20, 40, 40);
+            } else {
+                this.ctx.fillStyle = '#10b981';
+                this.ctx.fillRect(this.player.x-12, this.player.y-12, 24, 24);
+            }
+
+            // Draw Shield
+            if (this.player.shieldActive) {
+                this.ctx.strokeStyle = '#3b82f6';
+                this.ctx.lineWidth = 2;
+                this.ctx.beginPath();
+                this.ctx.arc(this.player.x, this.player.y, 25, 0, Math.PI * 2);
+                this.ctx.stroke();
+            }
+
+            // Draw Orbitals
+            this.player.orbitals.forEach(o => {
+                for (let i = 0; i < o.count; i++) {
+                    const angle = o.angle + (i * Math.PI * 2 / o.count);
+                    const ox = this.player.x + Math.cos(angle) * o.radius;
+                    const oy = this.player.y + Math.sin(angle) * o.radius;
+                    
+                    // Draw a blade shape
+                    this.ctx.save();
+                    this.ctx.translate(ox, oy);
+                    this.ctx.rotate(angle + Math.PI/2);
+                    this.ctx.fillStyle = '#cbd5e1';
+                    this.ctx.beginPath();
+                    this.ctx.moveTo(0, -10);
+                    this.ctx.lineTo(4, 10);
+                    this.ctx.lineTo(-4, 10);
+                    this.ctx.closePath();
+                    this.ctx.fill();
+                    this.ctx.restore();
+                }
+            });
+
+            // Draw Stealth Effect
+            if (this.player.isStealth) {
+                this.ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+                this.ctx.beginPath();
+                this.ctx.arc(this.player.x, this.player.y, 15, 0, Math.PI * 2);
+                this.ctx.fill();
+            }
+            
+            // 血條
+            const bw = 30, bh = 4;
+            this.ctx.fillStyle = '#1a1a1e';
+            this.ctx.fillRect(this.player.x - bw/2, this.player.y + 25, bw, bh);
+            this.ctx.fillStyle = '#ef4444';
+            this.ctx.fillRect(this.player.x - bw/2, this.player.y + 25, bw * (this.player.hp/this.player.maxHp), bh);
+
+            this.ctx.restore();
+        }
+
+        gameOver() {
+            gameActive = false;
+            const earned = Math.floor(this.state.score / 8) + this.player.coinsCollected;
+            coins += earned;
+            localStorage.setItem('pixel_survivor_coins', coins);
+            
+            document.getElementById('gameover-view').classList.remove('hidden');
+            document.getElementById('final-stats').innerHTML = `你生存了<br>${document.getElementById('timer-text').innerText}<br><br>擊殺數: ${this.state.kills}<br>獲得金幣: +${earned}`;
+            if (window.nippleManager) window.nippleManager.destroy();
+        }
+    }
+
+    // Init
+    showMenu();
+</script>
+
+</body>
+</html>
